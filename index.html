@@ -13,9 +13,9 @@
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; background: #03060b; color: var(--tx); font: 15px/1.5 Inter, Roboto, "Segoe UI", system-ui, sans-serif; overflow: hidden; }
   canvas#cena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  .tela { position: fixed; inset: 0; display: grid; place-items: center; z-index: 5; background: radial-gradient(ellipse at 50% 40%, rgba(var(--ac), .10), transparent 60%), #03060b; transition: opacity .5s; }
+  .tela { position: fixed; inset: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 20px 0; z-index: 5; background: radial-gradient(ellipse at 50% 40%, rgba(var(--ac), .10), transparent 60%), #03060b; transition: opacity .5s; }
   .tela.fora { opacity: 0; pointer-events: none; }
-  .caixa { width: min(440px, 92vw); text-align: center; padding: 34px 30px 28px; border-radius: 22px; background: rgba(10, 16, 26, .82); border: 1px solid rgba(var(--ac), .22); box-shadow: 0 30px 80px rgba(0,0,0,.5), inset 0 0 40px rgba(var(--ac), .05); }
+  .caixa { margin: auto; flex: none; width: min(440px, 92vw); text-align: center; padding: 34px 30px 28px; border-radius: 22px; background: rgba(10, 16, 26, .82); border: 1px solid rgba(var(--ac), .22); box-shadow: 0 30px 80px rgba(0,0,0,.5), inset 0 0 40px rgba(var(--ac), .05); }
   .logo { width: 86px; height: 86px; margin: 0 auto 14px; border-radius: 50%; position: relative; }
   .logo::before, .logo::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(var(--ac), .7); box-shadow: 0 0 24px rgba(var(--ac), .5), inset 0 0 24px rgba(var(--ac), .35); }
   .logo::after { inset: 24px; background: radial-gradient(circle, #fff, rgba(var(--ac), .9) 40%, rgba(var(--ac), 0) 72%); border: 0; animation: pulso 2.2s ease-in-out infinite; }
