@@ -36,6 +36,7 @@
   #barra button.ativo { background: rgb(var(--ac)); color: #03121c; }
   #vrBtn2 { background: rgb(var(--ac)) !important; color: #03121c !important; }
   .campo { height: 46px; font-size: 15px; letter-spacing: 0; text-align: left; padding: 0 14px; margin-top: 10px; }
+  select.campo { width: 100%; border-radius: 14px; border: 1px solid rgba(var(--ac), .35); background: #07111d; color: #e8f3ff; appearance: auto; }
   .rotulo { display: block; text-align: left; color: var(--tx2); font-size: 12.5px; margin-top: 12px; }
   .rotulo a { color: rgb(var(--ac)); }
   .arquivo { display: block; margin-top: 10px; padding: 12px; border-radius: 14px; border: 1px dashed rgba(var(--ac), .35); color: var(--tx2); cursor: pointer; font-size: 14px; }
@@ -56,8 +57,14 @@
     <div id="passoCarrega"><p class="dica">Procurando o Jarvis do PC…</p></div>
     <div id="passoSolo" style="display:none">
       <div id="soloForm">
-        <label class="rotulo">Sua chave do Gemini (fica só neste óculos)</label>
-        <input class="campo" id="soloChave" type="password" autocomplete="off" placeholder="Sua chave do Gemini">
+        <label class="rotulo">🧠 IA dentro do óculos (sem chave)</label>
+        <select class="campo" id="soloModelo"><option value="rapido">Gemma 3 1B · rápido · 722 MB</option><option value="esperto">Qwen3 1.7B · mais esperto · 1,1 GB</option></select>
+        <button class="sec" id="soloBaixar">Baixar e testar a IA do óculos</button>
+        <div class="ok" id="soloIaInfo"></div>
+        <label class="rotulo">Quem responde</label>
+        <select class="campo" id="soloCerebro"><option value="auto">Automático (Gemini se tiver chave; se não, a IA do óculos)</option><option value="local">Sempre a IA do óculos</option><option value="gemini">Sempre o Gemini</option></select>
+        <label class="rotulo">Sua chave do Gemini (opcional · fica só neste óculos · entende a sua voz)</label>
+        <input class="campo" id="soloChave" type="password" autocomplete="off" placeholder="Sua chave do Gemini (opcional)">
         <label class="rotulo">Como o Jarvis te chama</label>
         <input class="campo" id="soloNome" autocomplete="off" placeholder="ex.: João">
         <label class="rotulo">Sua cidade (para o clima)</label>
@@ -68,7 +75,7 @@
         <div class="erro" id="soloErro"></div>
       </div>
       <div id="soloResumo" style="display:none">
-        <div class="resumo"><b>Modo independente:</b> o PC pode estar desligado. Você fala e o Jarvis responde em texto (precisa de internet). Com o PC ligado, toque em “Usar com o PC” para ter tudo, com voz.</div>
+        <div class="resumo"><b>Modo independente:</b> o PC pode estar desligado. Você fala (com a chave do Gemini) ou digita no teclado holográfico, e o Jarvis responde em texto — com a IA do óculos, até sem internet. Com o PC ligado, toque em “Usar com o PC” para ter tudo, com voz.</div>
         <label class="arquivo">📦 Guardar um modelo 3D (.stl) no óculos<input type="file" id="soloArquivo" accept=".stl" multiple></label>
         <div class="ok" id="soloMsg"></div>
         <button class="sec" id="soloComPc">Usar com o PC ligado</button>
