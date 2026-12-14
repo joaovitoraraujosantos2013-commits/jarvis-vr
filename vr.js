@@ -72,6 +72,69 @@ async function gemini(partes, sistema, opcoes = {}) {
   }
   throw new Error("Não consegui pensar agora: " + (ultimoErro || "erro desconhecido") + ".");
 }
+// ---------------------------------------------------------------- IA DENTRO DO ÓCULOS (sem chave; depois de baixar, sem internet)
+// llama.cpp em WebAssembly (wllama), o mesmo do app do celular. O modelo é baixado UMA vez e fica guardado no óculos.
+const IA_LOCAL_MODELOS = {
+  rapido:  { nome: "Gemma 3 1B (rápido)", mb: 722, url: "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_0.gguf" },
+  esperto: { nome: "Qwen3 1.7B (mais esperto)", mb: 1057, url: "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf", semPensar: true },
+};
+const IAL = { w: null, chave: "", carregando: null };
+function iaLocalPronta() { return LS.get("local_pronto") === "1"; }
+function usarIaLocal() { const c = LS.get("cerebro", "auto"); return c === "local" || (c === "auto" && !LS.get("chave") && iaLocalPronta()); }
+async function iaLocalCarregar(aoProgresso) {
+  const chave = LS.get("local_modelo", "rapido");
+  if (IAL.w && IAL.chave === chave) return IAL.w;
+  if (IAL.carregando) return IAL.carregando;
+  IAL.carregando = (async () => {
+    // os arquivos da IA (wllama 4.0.0): da pasta esm/ se ela existir; se não (site no GitHub sem ela), do jsDelivr (o app guarda para usar offline)
+    let base = "./esm/", baseC = "./esm/compat/";
+    try { const r = await fetch("./esm/index.js", { method: "HEAD" }); if (!r.ok) throw 0; } catch (e) { base = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/"; baseC = "https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.0.0/"; }
+    const { Wllama } = await import(base + (base.startsWith("http") ? "index.min.js" : "index.js"));
+    if (IAL.w) { try { await IAL.w.exit(); } catch (e) {} IAL.w = null; }
+    const w = new Wllama({ default: base + "wasm/wllama.wasm" }, { suppressNativeLog: true, allowOffline: true, parallelDownloads: 1 });
+    let relaxed = false; try { relaxed = WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,15,1,13,0,65,0,253,15,65,0,253,15,253,128,2,11])); } catch (e) {}
+    if (!relaxed) w.setCompat({ wasm: baseC + "wasm/wllama.wasm" });
+    const m = IA_LOCAL_MODELOS[chave] || IA_LOCAL_MODELOS.rapido;
+    await w.loadModelFromUrl(m.url, { n_ctx: 2048, useCache: true, connections: 4,
+      progressCallback: ({ loaded, total }) => { if (aoProgresso) aoProgresso(total ? loaded / total : 0, loaded, total); } });
+    IAL.w = w; IAL.chave = chave; LS.set("local_pronto", "1");
+    return w;
+  })();
+  try { return await IAL.carregando; } finally { IAL.carregando = null; }
+}
+// responde com a IA do óculos, mostrando o texto enquanto ela escreve
+async function iaLocalResponder(sistema, hist, aoParcial) {
+  const m = IA_LOCAL_MODELOS[LS.get("local_modelo", "rapido")] || {};
+  const corpo = [];                                       // a Gemma exige alternar usuário/assistente
+  for (const h of hist) {
+    const role = h.papel === "user" ? "user" : "assistant";
+    if (corpo.length && corpo[corpo.length - 1].role === role) corpo[corpo.length - 1].content += "\n" + h.texto;
+    else corpo.push({ role, content: h.texto });
+  }
+  while (corpo.length && corpo[0].role !== "user") corpo.shift();
+  const msgs = [{ role: "system", content: sistema + " Responda em 1 a 3 frases curtas." + (m.semPensar ? " /no_think" : "") }, ...corpo];
+  const limpar = t => t.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+  let tudo = "";
+  const gerar = w => w.createChatCompletion({ messages: msgs, max_tokens: 120, temperature: 0.6, stream: true,
+    onData: c => { const t = (((c.choices || [])[0] || {}).delta || {}).content || ""; if (t) { tudo += t; if (aoParcial) aoParcial(limpar(tudo)); } } });
+  const w = await iaLocalCarregar(p => { E.estado = "pensando"; avisar(`Ligando a IA do óculos ${Math.round(p * 100)}%`); });
+  try { await gerar(w); }
+  catch (e) {                                             // travou: reinicia e tenta só com a pergunta
+    if (tudo) throw e;
+    try { await IAL.w.exit(); } catch (x) {} IAL.w = null;
+    const w2 = await iaLocalCarregar();
+    msgs.splice(1, msgs.length - 2);
+    await gerar(w2);
+  }
+  return limpar(tudo);
+}
+// a IA pequena do óculos se perde com instruções longas: prompt curto e direto (responde mais rápido também)
+function soloSistemaCurto() {
+  const nome = LS.get("nome", "senhor"), c = E.soloClima, fatos = LS.json("memoria", []).slice(-5);
+  return `Você é o J.A.R.V.I.S., assistente de ${nome}. Responda em português do Brasil, em 1 ou 2 frases curtas, educado e com um leve humor. ` +
+    `Não invente fatos nem diga que vai fazer coisas que não pode fazer (o PC está desligado). Hoje é ${new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}, ${new Date().toTimeString().slice(0, 5)}.` +
+    (c ? ` Clima em ${c.nome}: ${Math.round(c.temp)} graus, ${c.desc}.` : "") + (fatos.length ? ` Sobre ${nome}: ${fatos.map(f => f.texto).join("; ")}.` : "");
+}
 function soloSistema() {
   const nome = LS.get("nome", "senhor"), fatos = LS.json("memoria", []), c = E.soloClima;
   const agora = new Date();
@@ -107,6 +170,15 @@ async function soloConversar(texto) {
   let resp = soloComandoLocal(texto);
   if (!resp) {
     try {
+      if (usarIaLocal()) {
+        tratarEvento({ t: "resposta_inicio" }); let mostrado = "";
+        resp = await iaLocalResponder(soloSistemaCurto(), soloHist.slice(-6), t => { const novo = t.slice(mostrado.length); if (novo) { mostrado = t; tratarEvento({ t: "resposta", texto: novo }); } });
+        resp = resp || "Hum, não consegui pensar numa resposta.";
+        soloHist.push({ papel: "model", texto: resp }); soloSalvarHist();
+        if (!mostrado) tratarEvento({ t: "resposta", texto: resp });
+        tratarEvento({ t: "resposta", texto: "", fim: true }); E.estado = "pronto"; jConversa.sujo = true;
+        return;
+      }
       const partes = soloHist.slice(-12).map(m => ({ role: m.papel === "user" ? "user" : "model", parts: [{ text: m.texto }] }));
       resp = await gemini(partes, soloSistema()) || "Hum, não consegui pensar numa resposta.";
     } catch (e) { resp = e.message; }
@@ -116,6 +188,7 @@ async function soloConversar(texto) {
   E.estado = "pronto"; jConversa.sujo = true;
 }
 async function soloOuvir(dataUrl) {
+  if (!LS.get("chave")) return { texto: "", erro: "Sem a chave do Gemini o óculos não entende a voz: use o teclado holográfico (a IA do óculos responde)." };
   const b64 = String(dataUrl).split(",")[1] || "";
   const t = await gemini([{ role: "user", parts: [{ inline_data: { mime_type: "audio/wav", data: b64 } },
     { text: "Transcreva exatamente o que a pessoa disse, em português do Brasil. Responda só com a transcrição, sem aspas. Se não houver fala, responda vazio." }] }], null, { max: 300, tempo: 20000 });
@@ -1600,7 +1673,7 @@ new PainelAmb("rede", "LINK COM O PC", -2.45, 1.7, 0.55, (x, W, H, t) => {
   x.strokeStyle = "rgba(92,214,255,.85)"; x.lineWidth = 2.5;
   for (let k = 0; k < 3; k++) { x.beginPath(); for (let i = 0; i <= 120; i++) { const px = 30 + i / 120 * (W - 60), py = 150 + k * 46 + Math.sin(i * 0.18 + t * (3 + k) + k) * (14 - k * 3) * (E.estado === "pronto" ? 0.5 : 1.4); i ? x.lineTo(px, py) : x.moveTo(px, py); } x.globalAlpha = 1 - k * 0.28; x.stroke(); }
   x.globalAlpha = 1; x.fillStyle = "rgba(216,232,246,.95)"; x.font = `500 22px ${FONTE}`;
-  x.fillText(cortar(x, SOLO ? (navigator.onLine ? "Óculos · Gemini pela internet" : "Óculos · sem internet") : `${((E.dados || {}).sistema || {}).pc || "PC"} · ${E.erro ? "sem resposta" : "conectado"}`, W - 60), 30, H - 30);
+  x.fillText(cortar(x, SOLO ? (usarIaLocal() ? "Óculos · IA dentro do óculos" : navigator.onLine ? "Óculos · Gemini pela internet" : "Óculos · sem internet") : `${((E.dados || {}).sistema || {}).pc || "PC"} · ${E.erro ? "sem resposta" : "conectado"}`, W - 60), 30, H - 30);
 });
 let painelI = 0;
 // globo de rede (girando ao lado da mesa)
@@ -2241,21 +2314,38 @@ function mostrarSolo() {
   $("#sub").textContent = "Modo independente · sem o PC";
   const temChave = !!LS.get("chave");
   $("#soloNome").value = LS.get("nome"); $("#soloCidade").value = LS.get("cidade"); $("#soloPc").value = LS.get("pc");
-  $("#soloChave").placeholder = temChave ? "Chave guardada ✓ (digite para trocar)" : "Sua chave do Gemini";
+  $("#soloChave").placeholder = temChave ? "Chave guardada ✓ (digite para trocar)" : "Sua chave do Gemini (opcional)";
+  $("#soloCerebro").value = LS.get("cerebro", "auto"); $("#soloModelo").value = LS.get("local_modelo", "rapido");
+  const infoIa = () => { $("#soloIaInfo").textContent = iaLocalPronta() ? `✓ IA do óculos baixada (${(IA_LOCAL_MODELOS[LS.get("local_modelo", "rapido")] || {}).nome}). Funciona sem chave e sem internet.` : "Baixa uma vez (use o Wi-Fi) e fica guardada no óculos. Depois funciona sem chave e sem internet."; };
+  infoIa();
+  $("#soloModelo").onchange = () => { if ($("#soloModelo").value !== LS.get("local_modelo", "rapido")) { LS.set("local_modelo", $("#soloModelo").value); LS.set("local_pronto", ""); IAL.w = null; infoIa(); } };
+  $("#soloBaixar").onclick = async () => {
+    const b = $("#soloBaixar"); b.disabled = true; LS.set("local_modelo", $("#soloModelo").value);
+    const m = IA_LOCAL_MODELOS[LS.get("local_modelo", "rapido")];
+    try {
+      await iaLocalCarregar((p, l, t) => { $("#soloIaInfo").textContent = p < 1 ? `Baixando ${m.nome}: ${Math.round(p * 100)}% (${Math.round(l / 1e6)} de ${Math.round((t || m.mb * 1e6) / 1e6)} MB)` : "Abrindo o modelo…"; });
+      $("#soloIaInfo").textContent = "Testando…"; const t0 = performance.now();
+      const r = await iaLocalResponder("Responda só com: Sistemas prontos.", [{ papel: "user", texto: "teste" }]);
+      $("#soloIaInfo").textContent = `✓ Pronto! ${m.nome} no óculos (${((performance.now() - t0) / 1000).toFixed(1)} s): “${r.slice(0, 40)}”`;
+    } catch (e) { $("#soloIaInfo").textContent = "✗ Não deu: " + (e.message || e) + ". Confira o espaço livre e a internet."; }
+    b.disabled = false;
+  };
   const pronto = () => { $("#passoVr").style.display = ""; atualizarEstado(); soloClima(); setInterval(soloClima, 15 * 60 * 1000); setInterval(atualizarEstado, 3000); prepararVr(); };
   $("#soloSalvar").onclick = () => {
     const ch = $("#soloChave").value.trim();
     if (ch) LS.set("chave", ch);
     LS.set("nome", $("#soloNome").value.trim()); LS.set("cidade", $("#soloCidade").value.trim()); LS.set("pc", $("#soloPc").value.trim());
+    LS.set("cerebro", $("#soloCerebro").value);
     $("#soloChave").value = "";
-    if (!LS.get("chave")) { $("#soloErro").textContent = "Coloque a sua chave do Gemini para ele conseguir pensar."; return; }
+    if (!LS.get("chave") && !iaLocalPronta()) { $("#soloErro").textContent = "Para ele pensar: baixe a IA do óculos (botão acima) ou coloque a sua chave do Gemini."; return; }
+    if (LS.get("cerebro") === "local" && !iaLocalPronta()) { $("#soloErro").textContent = "Baixe a IA do óculos primeiro (botão Baixar)."; return; }
     $("#soloErro").textContent = ""; $("#soloForm").style.display = "none"; $("#soloResumo").style.display = ""; pronto();
   };
   $("#soloAjustes").onclick = () => { $("#soloForm").style.display = ""; $("#soloResumo").style.display = "none"; $("#passoVr").style.display = "none"; };
   $("#soloComPc").onclick = () => { const ip = (LS.get("pc") || $("#soloPc").value).trim(); if (!ip) { $("#soloErro").textContent = "Digite o endereço do PC (aparece no Jarvis do PC, no modo VR)."; return; }
     location.href = /^https?:/.test(ip) ? ip : `https://${ip.replace(/:\d+$/, "")}:8767/`; };
   $("#soloArquivo").onchange = async e => { for (const f of e.target.files) { try { const n = await soloGuardarModelo(f); avisar(`Modelo “${n}” guardado no óculos`); $("#soloMsg").textContent = `“${n}” guardado ✓`; } catch (er) { $("#soloMsg").textContent = "Não consegui guardar: " + er.message; } } modelosAntes = ""; atualizarEstado(); };
-  if (LS.get("chave")) { $("#soloForm").style.display = "none"; $("#soloResumo").style.display = ""; pronto(); }
+  if (LS.get("chave") || iaLocalPronta()) { $("#soloForm").style.display = "none"; $("#soloResumo").style.display = ""; pronto(); }
 }
 async function iniciar() {
   let pc = false;
@@ -2265,6 +2355,12 @@ async function iniciar() {
   if (PIN) { $("#pin").value = PIN; conectar(); }
 }
 iniciar();
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(() => {});   // funciona sem internet depois da 1ª vez
-window.__jarvis = { get SOLO() { return SOLO; }, soloConversar, soloOuvir, soloComandoLocal, gemini, E, abrirApp, mudarModo, JANELAS, CARTOES, tratarEvento, P, puxarDoPortal, soltarDoPortal, janelaNoPortal, explodirModelo, abrirTeclado,
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+  // 1ª vez: quando o app passa a ser servido pelo service worker (com o isolamento), recarrega uma vez para a IA usar todos os núcleos
+  if (!window.crossOriginIsolated && !/^(\d+\.){3}\d+$/.test(location.hostname)) navigator.serviceWorker.addEventListener("controllerchange", () => {
+    try { if (!sessionStorage.getItem("jarvis_coi")) { sessionStorage.setItem("jarvis_coi", "1"); location.reload(); } } catch (e) {}
+  });
+}   // funciona sem internet depois da 1ª vez
+window.__jarvis = { iaLocalCarregar, iaLocalResponder, usarIaLocal, get SOLO() { return SOLO; }, soloConversar, soloOuvir, soloComandoLocal, gemini, E, abrirApp, mudarModo, JANELAS, CARTOES, tratarEvento, P, puxarDoPortal, soltarDoPortal, janelaNoPortal, explodirModelo, abrirTeclado,
   dissolver, explosaoLuz, jogarModelo, G, ESPELHOS, pecas: () => pecas, holo, portal, camera, scene, THREE, get partVivas() { return partVivas; } };     // (para testes)
