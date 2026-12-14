@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>J.A.R.V.I.S. · VR</title>
+<meta name="theme-color" content="#03060b">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icone-192.png">
+<script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
+<style>
+  :root { --ac: 92, 214, 255; --tx: #e8f3ff; --tx2: #a9bdd0; --mu: #6f8396; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #03060b; color: var(--tx); font: 15px/1.5 Inter, Roboto, "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  canvas#cena { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .tela { position: fixed; inset: 0; display: grid; place-items: center; z-index: 5; background: radial-gradient(ellipse at 50% 40%, rgba(var(--ac), .10), transparent 60%), #03060b; transition: opacity .5s; }
+  .tela.fora { opacity: 0; pointer-events: none; }
+  .caixa { width: min(440px, 92vw); text-align: center; padding: 34px 30px 28px; border-radius: 22px; background: rgba(10, 16, 26, .82); border: 1px solid rgba(var(--ac), .22); box-shadow: 0 30px 80px rgba(0,0,0,.5), inset 0 0 40px rgba(var(--ac), .05); }
+  .logo { width: 86px; height: 86px; margin: 0 auto 14px; border-radius: 50%; position: relative; }
+  .logo::before, .logo::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(var(--ac), .7); box-shadow: 0 0 24px rgba(var(--ac), .5), inset 0 0 24px rgba(var(--ac), .35); }
+  .logo::after { inset: 24px; background: radial-gradient(circle, #fff, rgba(var(--ac), .9) 40%, rgba(var(--ac), 0) 72%); border: 0; animation: pulso 2.2s ease-in-out infinite; }
+  @keyframes pulso { 50% { transform: scale(.82); opacity: .75; } }
+  h1 { font-size: 20px; letter-spacing: .32em; font-weight: 600; } h1 + p { color: var(--tx2); margin: 6px 0 22px; font-size: 14px; }
+  input { width: 100%; height: 52px; border-radius: 14px; border: 1px solid rgba(var(--ac), .3); background: #060b13; color: #fff; text-align: center; font-size: 26px; letter-spacing: .4em; outline: none; }
+  input:focus { border-color: rgba(var(--ac), .8); box-shadow: 0 0 0 4px rgba(var(--ac), .15); }
+  button { font: inherit; cursor: pointer; border: 0; }
+  .pri { width: 100%; height: 50px; margin-top: 14px; border-radius: 14px; background: rgb(var(--ac)); color: #03121c; font-weight: 700; font-size: 16px; letter-spacing: .04em; }
+  .sec { width: 100%; height: 46px; margin-top: 10px; border-radius: 14px; background: rgba(var(--ac), .1); color: var(--tx); border: 1px solid rgba(var(--ac), .3); font-weight: 600; }
+  .pri:disabled, .sec:disabled { opacity: .4; cursor: default; }
+  .erro { color: #ff8a9a; min-height: 22px; margin-top: 10px; font-size: 13px; }
+  .dica { color: var(--mu); font-size: 12.5px; margin-top: 16px; }
+  #barra { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 4; display: none; gap: 8px; align-items: center; padding: 8px; border-radius: 18px; background: rgba(8, 13, 22, .85); border: 1px solid rgba(var(--ac), .25); backdrop-filter: blur(10px); width: min(760px, 94vw); }
+  #barra.on { display: flex; }
+  #barra input { height: 44px; font-size: 15px; letter-spacing: 0; text-align: left; padding: 0 14px; flex: 1; }
+  #barra button { height: 44px; padding: 0 16px; border-radius: 12px; background: rgba(var(--ac), .14); color: #fff; font-weight: 600; white-space: nowrap; }
+  #barra button.ativo { background: rgb(var(--ac)); color: #03121c; }
+  #vrBtn2 { background: rgb(var(--ac)) !important; color: #03121c !important; }
+  .campo { height: 46px; font-size: 15px; letter-spacing: 0; text-align: left; padding: 0 14px; margin-top: 10px; }
+  .rotulo { display: block; text-align: left; color: var(--tx2); font-size: 12.5px; margin-top: 12px; }
+  .rotulo a { color: rgb(var(--ac)); }
+  .arquivo { display: block; margin-top: 10px; padding: 12px; border-radius: 14px; border: 1px dashed rgba(var(--ac), .35); color: var(--tx2); cursor: pointer; font-size: 14px; }
+  .arquivo input { display: none; }
+  .ok { color: rgb(110,230,170); font-size: 13px; min-height: 20px; margin-top: 6px; }
+  .resumo { text-align: left; color: var(--tx2); font-size: 14px; background: rgba(var(--ac), .06); border: 1px solid rgba(var(--ac), .18); border-radius: 14px; padding: 12px 14px; }
+  .resumo b { color: var(--tx); }
+</style>
+</head>
+<body>
+<canvas id="cena"></canvas>
+
+<div class="tela" id="entrada">
+  <div class="caixa">
+    <div class="logo"></div>
+    <h1>J.A.R.V.I.S.</h1>
+    <p id="sub">Modo realidade virtual</p>
+    <div id="passoCarrega"><p class="dica">Procurando o Jarvis do PC…</p></div>
+    <div id="passoSolo" style="display:none">
+      <div id="soloForm">
+        <label class="rotulo">Sua chave do Gemini (fica só neste óculos)</label>
+        <input class="campo" id="soloChave" type="password" autocomplete="off" placeholder="Sua chave do Gemini">
+        <label class="rotulo">Como o Jarvis te chama</label>
+        <input class="campo" id="soloNome" autocomplete="off" placeholder="ex.: João">
+        <label class="rotulo">Sua cidade (para o clima)</label>
+        <input class="campo" id="soloCidade" autocomplete="off" placeholder="ex.: São Luís">
+        <label class="rotulo">Endereço do PC (opcional, para usar com o PC ligado)</label>
+        <input class="campo" id="soloPc" autocomplete="off" placeholder="ex.: 192.168.0.10">
+        <button class="pri" id="soloSalvar">Salvar e continuar</button>
+        <div class="erro" id="soloErro"></div>
+      </div>
+      <div id="soloResumo" style="display:none">
+        <div class="resumo"><b>Modo independente:</b> o PC pode estar desligado. Você fala e o Jarvis responde em texto (precisa de internet). Com o PC ligado, toque em “Usar com o PC” para ter tudo, com voz.</div>
+        <label class="arquivo">📦 Guardar um modelo 3D (.stl) no óculos<input type="file" id="soloArquivo" accept=".stl" multiple></label>
+        <div class="ok" id="soloMsg"></div>
+        <button class="sec" id="soloComPc">Usar com o PC ligado</button>
+        <button class="sec" id="soloAjustes">Ajustes (chave, nome, cidade)</button>
+      </div>
+    </div>
+    <div id="passoPin" style="display:none">
+      <input id="pin" inputmode="numeric" maxlength="8" placeholder="PIN" autocomplete="off">
+      <button class="pri" id="entrar">Conectar</button>
+      <div class="erro" id="erro"></div>
+      <p class="dica">O PIN aparece no Jarvis do PC em Configurações → App do celular e Telegram.</p>
+    </div>
+    <div id="passoVr" style="display:none">
+      <button class="pri" id="vrBtn" disabled>Verificando o VR…</button>
+      <button class="sec" id="arBtn" style="display:none">Modo misto (ver o quarto)</button>
+      <button class="sec" id="planoBtn">Ver na tela, sem VR</button>
+      <p class="dica">No VR: aponte e aperte o <b>gatilho</b> para clicar. Fora dos botões, <b>segure o gatilho</b> (ou faça <b>pinça</b> com a mão) para falar com o Jarvis. Na holodesk, aponte para o modelo e segure para girar.</p>
+    </div>
+  </div>
+</div>
+
+<div id="barra">
+  <input id="texto" placeholder="Escreva para o Jarvis…" autocomplete="off">
+  <button id="micBtn" title="Segure para falar (ou segure a barra de espaço)">🎤 Falar</button>
+  <button id="enviarBtn">Enviar</button>
+  <button id="vrBtn2" style="display:none">Entrar em VR</button>
+</div>
+
+<script type="module" src="./vr.js"></script>
+</body>
+</html>
