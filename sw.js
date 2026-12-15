@@ -1,6 +1,6 @@
 /* J.A.R.V.I.S. VR — guarda o app no óculos: depois da 1ª visita ele abre mesmo sem internet (o pensamento do Gemini é que precisa dela).
    Arquivos do app: tenta a versão nova primeiro (3 s) e, sem rede, usa a guardada. Nada de /api nem do Gemini fica guardado. */
-const CACHE = "jarvis-vr-v6";
+const CACHE = "jarvis-vr-v7";
 // IA do óculos mais rápida: o GitHub Pages não deixa mandar os cabeçalhos de "isolamento", então o próprio app os coloca
 // (assim a IA usa todos os núcleos do processador do óculos). No Jarvis do PC (endereço com IP) não precisa.
 const ISOLAR = !/^(\d+\.){3}\d+$|^localhost$/.test(self.location.hostname);
@@ -23,7 +23,9 @@ self.addEventListener("fetch", e => {
   e.respondWith((async () => {
     const c = await caches.open(CACHE);
     try {
-      const r = await Promise.race([fetch(e.request), new Promise((_, rej) => setTimeout(() => rej(new Error("lento")), 3000))]);
+      // "no-cache": sempre pergunta ao site se tem versão nova (o GitHub Pages deixa o navegador guardar por 10 min)
+      const pedido = e.request.mode === "navigate" ? fetch(e.request.url, { cache: "no-cache", credentials: "same-origin" }) : fetch(e.request, { cache: "no-cache" });
+      const r = await Promise.race([pedido, new Promise((_, rej) => setTimeout(() => rej(new Error("lento")), 4000))]);
       if (r && r.ok && !u.pathname.endsWith(".wasm")) c.put(e.request, r.clone());
       return isolar(r);
     } catch (err) {
