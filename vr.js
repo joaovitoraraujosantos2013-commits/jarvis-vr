@@ -2347,6 +2347,8 @@ function mostrarSolo() {
   $("#soloArquivo").onchange = async e => { for (const f of e.target.files) { try { const n = await soloGuardarModelo(f); avisar(`Modelo “${n}” guardado no óculos`); $("#soloMsg").textContent = `“${n}” guardado ✓`; } catch (er) { $("#soloMsg").textContent = "Não consegui guardar: " + er.message; } } modelosAntes = ""; atualizarEstado(); };
   if (LS.get("chave") || iaLocalPronta()) { $("#soloForm").style.display = "none"; $("#soloResumo").style.display = ""; pronto(); }
 }
+document.documentElement.classList.add("rolar");
+new MutationObserver(() => document.documentElement.classList.toggle("rolar", !$("#entrada").classList.contains("fora"))).observe($("#entrada"), { attributes: true, attributeFilter: ["class"] });
 async function iniciar() {
   let pc = false;
   try { const r = await fetch("/api/ola", { cache: "no-store" }); pc = r.ok && !!(await r.json()).pc; } catch (e) {}
